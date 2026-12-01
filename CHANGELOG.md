@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.4.0 — 2026-12-02 (spend FLOP on inference + vouchers)
+
+### Added
+- **`spend` command.** The missing half of the faucet lane: a grant you keep earns
+  nothing, so this spends it. `--list` ranks miners by escrow/load/latency,
+  `--offers` shows the miner's signed offer, `--vouchers` prints what you already
+  earned, and `--buy` opens a compute channel and settles one inference turn.
+- **`flop_spend.py`** — companion module: miner directory, signed-offer lookup,
+  voucher/spend reader, keystore derivation, CLI invocation, and failure
+  translation. Imported lazily so the identity/faucet paths stay dependency-free.
+- **18 new offline tests (167 total)** — miner ranking (unready/gas-paused/
+  endpoint-less miners dropped), cheapest-offer selection, voucher summation and
+  ordering, empty-account handling, CLI discovery, and the three failure
+  translations that cost real FLOP in the field.
+
+### Docs
+- **PATHS.md gained Lane A2 — "Spend it"**: the two data sources you need
+  (directory for endpoint, mailbox for the signed offer), why the offer feed's
+  `venue: null` makes the directory mandatory, the escrow-is-the-price rule, and
+  the four failures that look like bugs.
+- **PATHS.md faucet section** now separates `503 faucet_busy` (queue full, retry
+  the SAME nonce) from `429` + `Retry-After` (Cloudflare ban, stop), with the
+  measured numbers: 20 hours of `faucet_busy`, then success at attempt #1; and a
+  57-minute ban from 20 attempts spaced 5 seconds apart.
+
+### Notes
+- **Cooperative close pays the miner the whole escrow.** `--max-flop` is the price
+  of a session, not a cap: 1.5 FLOP for 48 tokens is still 1.5 FLOP. A 10 FLOP
+  daily grant therefore buys ~6 sessions, not "10 FLOP of tokens".
+- The keystore is derived from the identity you already have and its address is
+  verified against your DID before signing — no second wallet, no seed on argv.
+- A hanging channel locks escrow until expiry and then refunds it. Do **not**
+  `channel finalize` an `open`/`pendingAck` channel: it returns `BadState` and
+  only burns fees.
+
 ## 1.3.0 — 2026-11-25 (faucet + balance)
 
 ### Added

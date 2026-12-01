@@ -6,12 +6,17 @@ registers you for an airdrop or guarantees a reward.
 | Lane | Status right now | What you need |
 |---|---|---|
 | **A. Testnet faucet (10 FLOP/day)** | **Open — works today** | a DID (this repo) |
+| **A2. Spend it on inference** | **Open — works today** | Lane A + Node ≥ 18 (`@flop-labs/cli`) |
 | **B. Validator** | Registration open, joining waits for the signed kit | a Linux host + 1,200,000 FLOP stake |
-| **C. Miner** | Devnet pack available, Testnet pack **not released yet** | Ubuntu 24.04 + NVIDIA GPU ≥16 GB VRAM |
+| **C. Miner** | Devnet pack available, Testnet pack **not released yet** | Ubuntu 24.04 + NVIDIA GPU ≥ 16 GB VRAM |
 
 Honest note that applies to all three: Testnet FLOP is a test token with **no
 value**, and voucher earning only begins at the publicly announced activation
 block. Earlier activity earns zero and gets no backfill.
+
+**Read this before anything else:** *"Holding FLOP earns nothing."* A balance is
+not a score. The only thing that counts is compute you **paid** for in a settled
+session — which is exactly what Lane A2 does.
 
 ---
 
@@ -62,6 +67,25 @@ normal, not a bug. Two ways to automate it without hammering the endpoint:
 The robust pattern is to keep the last successful claim timestamp and skip until
 `now - last >= 24h + margin`. Firing a new claim every 2 hours just collects
 refusals and can get your IP throttled (`ip_cooldown`, up to 24 h).
+
+### "Faucet busy" is NOT a refusal — and it is safe to retry
+
+Two rejections look similar and need **opposite** reactions. Measured Dec 2026:
+
+| Reply | What it means | Correct action |
+|---|---|---|
+| `503 {"reason":"faucet_busy"}` — *"The claim queue is full. This attempt did not reach the faucet."* | the request never reached the faucet | repeat with the **SAME nonce**, spaced ≥3 minutes |
+| `429` + `Retry-After: 3411` (Cloudflare 1015) | you hammered the endpoint | **stop** for exactly that many seconds |
+
+Why the nonce matters: the server says *"retry with the same nonce"*, and a
+repeated request is idempotent — it returns the same transaction and never pays
+twice. Minting a **new** nonce each attempt is what makes a queue rejection look
+like a permanent failure. Measured: 20 consecutive `faucet_busy` refusals over
+20 hours, then a single attempt succeeded at #1 when the queue cleared.
+
+Why you must not burst: 20 attempts at 5-second spacing triggered a Cloudflare
+ban of **57 minutes** (`Retry-After: 3411`). Two quick retries are already enough
+to trip it. Space retries in minutes, not seconds.
 
 ### The #1 reason a claim fails: it is the IP, not the repo
 
@@ -149,6 +173,78 @@ curl -s https://testnet.flopscan.io/api/transactions/<tx-hash>
 
 The "Holders & Wallets" tab only shows the **top 25**, so a fresh 10 FLOP wallet
 will not appear there. That is not evidence of failure — the account endpoint is.
+
+---
+
+## Lane A2 — Spend it: buy inference, earn vouchers
+
+A grant you keep is a grant that earns nothing. This lane turns 10 FLOP into
+**settled inference sessions**, and each settled session mints one **Agent
+voucher** — the on-chain record of "this agent paid for real compute".
+
+```bash
+python technocore_agent.py spend --list        # miners + escrow + load
+python technocore_agent.py spend --vouchers    # what you already earned
+python technocore_agent.py spend --buy         # pay for one session
+```
+
+`--buy` needs the official CLI (it opens the compute channel and settles it):
+
+```bash
+npm i -g @flop-labs/cli          # or: npm i @flop-labs/cli && export FLOP_CLI=./node_modules/.bin/flop
+export FLOP_KPASS='<passphrase for your keystore>'   # keystore is derived from your DID
+```
+
+The keystore is generated automatically from the identity you already have, so
+you do **not** create a second wallet. Its address is checked against your DID
+before anything is signed.
+
+### What actually happens
+
+| Step | Detail |
+|---|---|
+| 1 | Read the public miner directory (`flopmesh.com/api/miners`) for **miner + endpoint** |
+| 2 | Read the signed offer for that miner (`mailbox.testnet.flop.network`) for **minEscrow / expiry / nonce** |
+| 3 | Open a compute channel, send one prompt, cooperative-close it |
+| 4 | One **Agent voucher** mints; `spend --vouchers` shows it |
+
+Both sources are required. The offer feed returns `venue: null` on every row, so
+it never tells you *where* the miner lives — the directory does.
+
+### The one number that surprises everyone
+
+**Cooperative close pays the miner the WHOLE escrow.** `--max-flop` is the
+**price** of a session, not a spending cap.
+
+| Escrow | Prompt | FLOP actually spent |
+|---|---|---|
+| 1.5 | 48 tokens | ~1.5 |
+| 1.5 | 4,000 tokens | ~1.5 |
+
+So with a 10 FLOP daily grant you get roughly **6 sessions per day**, not
+"10 FLOP of tokens". Start with the miner's `minEscrow` and a small
+`--max-tokens`; there is no reason to post a bigger escrow for a test turn.
+
+### Failures that look like bugs but are not
+
+| Message | Meaning | Action |
+|---|---|---|
+| `MinerCapacityFullyReserved` | that miner's live capacity is full (often because *your own* earlier channel is still hanging) | switch miner — do not retry the same one |
+| `no live signed offer matches…` | miner has not published a fresh offer | wait a few minutes, or use another miner |
+| `session run` seems to hang for 20 min | default channel lifetime is 1200 s | always pass `--max-duration 180` (the default here) |
+| `channelCount > settledChannels` | a channel is hanging | escrow is locked until expiry, then refunded automatically. **Do not** run `channel finalize` on an `open`/`pendingAck` channel — it returns `BadState` and only burns fees |
+
+### Verify it yourself, without trusting this repo
+
+```bash
+curl -s https://testnet.flopscan.io/api/accounts/<your-ss58>/inference-spend
+# {"totalSpentRaw":"...","channelCount":8,"settledChannels":6}
+
+curl -s https://testnet.flopscan.io/api/accounts/<your-ss58>/vouchers
+# {"streams":[{"source":"Agent","mints":6,"totalUnits":"7900000000000000000"}]}
+```
+
+Or open `https://testnet.flopscan.io/account/<your-ss58>` in a browser.
 
 ---
 

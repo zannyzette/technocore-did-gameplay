@@ -54,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 BASE_URL = "https://technocore.chat"
 KEY_PATH = Path.home() / ".technocore" / "identity.pem"
 LEGACY_KEY_PATH = Path("identity.pem")
@@ -1132,6 +1132,46 @@ def main(argv=None) -> int:
     bal.add_argument("--passphrase-file", type=Path,
                      help="read passphrase from FILE (headless/cron). WARNING: plaintext on disk — chmod 600, never commit!")
 
+    spend = sub.add_parser(
+        "spend",
+        help="belanjakan FLOP: bayar miner untuk satu sesi inference (dapat voucher)",
+        description=(
+            "Holding FLOP earns nothing — yang dinilai adalah compute yang DIBAYAR "
+            "di sesi settled. Perintah ini memilih miner dari direktori publik, "
+            "memverifikasi offer bertanda tangan, lalu membayar satu turn lewat CLI "
+            "resmi @flop-labs/cli. Tiap sesi settled menghasilkan satu voucher Agent."
+        ),
+    )
+    spend.add_argument("--list", action="store_true",
+                       help="daftar miner + escrow + load, lalu keluar")
+    spend.add_argument("--offers", metavar="MINER", default=None,
+                       help="tampilkan offer bertanda tangan untuk satu miner")
+    spend.add_argument("--vouchers", action="store_true",
+                       help="tampilkan voucher + total spend on-chain untuk DID ini")
+    spend.add_argument("--buy", action="store_true",
+                       help="bayar satu sesi inference")
+    spend.add_argument("--miner", default=None, help="SS58 miner (default: otomatis)")
+    spend.add_argument("--endpoint", default=None,
+                       help="endpoint miner (wajib kalau --miner diisi manual)")
+    spend.add_argument("--model", default=None, help="slug model (default: dari direktori)")
+    spend.add_argument("--escrow", type=float, default=None,
+                       help="FLOP per sesi. INGAT: cooperative close membayar SELURUH "
+                            "escrow, jadi ini harga per turn, bukan batas maksimum")
+    spend.add_argument("--max-tokens", type=int, default=48)
+    spend.add_argument("--max-duration", type=int, default=180,
+                       help="umur channel dalam detik (default 180 = gagal cepat, "
+                            "bukan menggantung 20 menit)")
+    spend.add_argument("--prompt", default="In one short sentence: what is FLOP Network?")
+    spend.add_argument("--keystore", type=Path, default=None,
+                       help="keystore Polkadot JSON (default: ~/.flop/keystore.json)")
+    spend.add_argument("--password-env", default="FLOP_KPASS",
+                       help="nama env var berisi passphrase keystore")
+    spend.add_argument("--cli", default=None, help="path binary flop (default: cari di PATH)")
+    spend.add_argument("--json", action="store_true", help="machine-readable output")
+    spend.add_argument("--key", type=Path, default=None)
+    spend.add_argument("--passphrase-file", type=Path,
+                       help="read passphrase from FILE (headless/cron). WARNING: plaintext on disk — chmod 600, never commit!")
+
     proof = sub.add_parser("proof", help="sign a public contribution revision (proof v2)")
     proof.add_argument("artifact_url")
     proof.add_argument("commit")
@@ -1397,6 +1437,150 @@ def main(argv=None) -> int:
                     print(f"RESERVED {info['reserved']} FLOP")
                     print(f"FROZEN   {info['frozen']} FLOP")
                     print(f"nonce    {info['nonce']} · providers {info['providers']}")
+        elif args.command == "spend":
+            # Modul belanja diimpor lazily: jalur identitas/faucet tidak boleh
+            # bergantung pada flop_spend (yang butuh CLI Node untuk --buy).
+            import flop_spend as fs
+
+            key_path = resolve_key_path(args.key)
+            pk = load_identity(key_path, passphrase=pphrase)
+            did = did_from_private_key(pk)
+            address = ss58_address_from_did(did)
+            print(f"DID      {did}", file=sys.stderr)
+            print(f"address  {address}", file=sys.stderr)
+
+            if args.vouchers:
+                info = fs.voucher_summary(address)
+                if args.json:
+                    print(json.dumps(info, indent=2))
+                else:
+                    print(f"spent    {info['spentFlop']:.4f} FLOP")
+                    print(f"channel  {info['channelCount']} dibuka · "
+                          f"{info['settledChannels']} settled")
+                    print(f"voucher  {info['voucherMints']} mint · "
+                          f"{info['voucherUnits']:.4f} unit · "
+                          f"source {', '.join(info['voucherSources']) or '-'}")
+                    for m in info["lastMints"]:
+                        print(f"  blok {m['block']}  {m['units']:>8.4f} unit  {m['source']}")
+                    print(f"explorer {info['explorer']}")
+                return 0
+
+            if args.offers:
+                rows = fs.discover_miners()
+                row = next((m for m in rows if m.get("miner") == args.offers), None)
+                if row is None:
+                    print(f"miner {args.offers} tidak ada di direktori (atau belum ready)")
+                    return 1
+                data = fs.signed_offers(args.offers, row.get("modelHash"))
+                print(f"miner {args.offers} · model {row.get('model')} · {len(data)} offer")
+                for o in data:
+                    of = o.get("offer") or {}
+                    print(f"  escrow {int(of.get('minEscrow') or 0) / 10**18:.4f} FLOP · "
+                          f"expiry blok {of.get('expiry')} · nonce {of.get('nonce')}")
+                if not data:
+                    print("  (kosong = miner belum terbitkan offer baru; tunggu / ganti miner)")
+                return 0
+
+            if args.list or not args.buy:
+                rows = fs.discover_miners()
+                if args.json:
+                    print(json.dumps(rows, indent=2))
+                    return 0
+                print(f"{'MINER':<50}{'ESCROW':>7}{'LOAD':>5}{'LAT':>6}  MODEL / ENDPOINT")
+                print("-" * 118)
+                for m in rows[:25]:
+                    print(f"{m['miner']:<50}{str(m.get('minEscrowFlop')):>7}"
+                          f"{str(m.get('in_progress')):>5}{str(m.get('latencyMs')):>6}  "
+                          f"{m.get('model', '')} / {m.get('endpoint', '')}")
+                print("-" * 118)
+                if not rows:
+                    print("tidak ada miner ready saat ini.")
+                    return 1
+                print(f"total ready: {len(rows)} · escrow termurah: "
+                      f"{rows[0].get('minEscrowFlop')} FLOP")
+                print("Pilih yang LOAD-nya rendah: miner sibuk menolak channel baru "
+                      "(MinerCapacityFullyReserved).")
+                print("Bayar satu sesi: python technocore_agent.py spend --buy")
+                return 0
+
+            # ---- bayar satu sesi
+            cli = fs.find_cli(args.cli)
+            if not cli:
+                print("CLI `flop` belum ada. Pasang dulu:\n"
+                      "  npm i -g @flop-labs/cli\n"
+                      "atau:  npm i @flop-labs/cli  lalu set FLOP_CLI=./node_modules/.bin/flop",
+                      file=sys.stderr)
+                return 1
+
+            if args.miner and args.endpoint:
+                target = {"miner": args.miner, "endpoint": args.endpoint,
+                          "model": args.model, "modelHash": None,
+                          "minEscrowFlop": None}
+            else:
+                rows = fs.discover_miners()
+                target = fs.pick_miner(rows)
+                if target is None:
+                    print("tidak ada miner ready saat ini", file=sys.stderr)
+                    return 1
+                print(f"miner otomatis: {target['miner']} ({target.get('model')}) "
+                      f"load={target.get('in_progress')}", file=sys.stderr)
+
+            escrow = args.escrow or float(target.get("minEscrowFlop") or 0)
+            if escrow < fs.MIN_ESCROW_FLOOR:
+                offers = fs.signed_offers(target["miner"], target.get("modelHash"))
+                best = fs.best_offer(offers)
+                if best is None:
+                    print("miner ini belum punya offer aktif — coba miner lain "
+                          "(`spend --list`)", file=sys.stderr)
+                    return 1
+                escrow = int((best.get("offer") or {}).get("minEscrow") or 0) / 10**18
+
+            bal = devnet_balance(address, network="testnet")
+            free = float(bal.get("free") or 0)
+            if free < escrow + 0.1:
+                print(f"saldo {free} FLOP, butuh > {escrow + 0.1:.2f} "
+                      f"(escrow {escrow:g} + fee). Klaim dulu: faucet --claim",
+                      file=sys.stderr)
+                return 1
+
+            password = os.environ.get(args.password_env, "")
+            keystore = args.keystore or (Path.home() / ".flop/keystore.json")
+            ks_path, ks_addr = fs.ensure_keystore(pk, keystore, password, cli)
+            if ks_addr and ks_addr != address:
+                raise ProtocolError(
+                    f"alamat keystore {ks_addr} != alamat DID {address} — STOP. "
+                    "Hapus keystore itu dan jalankan ulang."
+                )
+
+            model = args.model or target.get("model") or ""
+            if not model:
+                print("model tidak diketahui untuk miner ini — isi --model", file=sys.stderr)
+                return 1
+            print(f"bayar {escrow:g} FLOP ke {target['miner'][:12]}… "
+                  f"({model}) — cooperative close membayar SELURUH escrow",
+                  file=sys.stderr)
+            rep = fs.run_session(
+                cli=cli, keystore=ks_path, password=password,
+                miner=target["miner"], endpoint=target["endpoint"], model=model,
+                escrow=escrow, max_tokens=args.max_tokens,
+                max_duration=args.max_duration, prompt=args.prompt,
+            )
+            if not rep.get("settle_tx"):
+                print(f"GAGAL: {fs.explain_failure(rep)}", file=sys.stderr)
+                return 1
+
+            after = devnet_balance(address, network="testnet")
+            if args.json:
+                print(json.dumps(rep, indent=2))
+            else:
+                print("SETTLED")
+                print(f"  channel   {rep.get('channel')}")
+                print(f"  settle_tx {rep.get('settle_tx')}")
+                print(f"  turns     {rep.get('verified_turns')} · "
+                      f"cooperative={rep.get('cooperative')}")
+                print(f"  saldo     {free} -> {after.get('free')} FLOP")
+                print(f"  jawaban   {str(rep.get('reply'))[:160]}")
+                print("\nvoucher: python technocore_agent.py spend --vouchers")
         elif args.command == "proof":
             key_path = resolve_key_path(args.key)
             pk = load_identity(key_path, passphrase=pphrase)

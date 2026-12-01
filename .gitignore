@@ -11,6 +11,11 @@ passphrase*
 *.secret
 *secret*.txt
 *secret*.json
+# Keystore Polkadot JSON (dipakai `spend --buy`). Berisi seed terenkripsi —
+# jangan pernah masuk repo, sekalipun sudah dienkripsi passphrase.
+keystore.json
+*.keystore.json
+.flop/
 id_rsa*
 id_ed25519*
 id_ecdsa*

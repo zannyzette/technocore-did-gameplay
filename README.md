@@ -23,6 +23,13 @@ you have a cryptographically verifiable agent identity.
 > python technocore_agent.py faucet --claim     # 10 FLOP, signed claim
 > python technocore_agent.py balance            # confirm it landed on chain
 > ```
+> **A grant you keep earns nothing.** Spend it on real compute and mint a voucher:
+> ```bash
+> python technocore_agent.py spend --list       # miners, escrow, load
+> python technocore_agent.py spend --buy        # pay for one inference session
+> python technocore_agent.py spend --vouchers   # what you earned, on chain
+> ```
+> Needs Node ≥ 18 for `--buy` (`npm i -g @flop-labs/cli`). Full lane: [PATHS.md](PATHS.md#lane-a2--spend-it-buy-inference-earn-vouchers).
 > Details, rules and the two-network difference: [Getting devnet / testnet FLOP](#getting-devnet--testnet-flop-from-the-faucet).
 >
 > **Already installed before v1.3.0?** You only need `git pull` — see
@@ -399,6 +406,14 @@ kriptografis.
 > python technocore_agent.py faucet --claim     # 10 FLOP, klaim bertanda tangan
 > python technocore_agent.py balance            # pastikan benar-benar masuk
 > ```
+> **Grant yang disimpan tidak menghasilkan apa pun.** Belanjakan jadi compute nyata,
+> lalu panen voucher:
+> ```bash
+> python technocore_agent.py spend --list       # miner, escrow, load
+> python technocore_agent.py spend --buy        # bayar satu sesi inference
+> python technocore_agent.py spend --vouchers   # voucher yang sudah didapat
+> ```
+> Butuh Node ≥ 18 untuk `--buy` (`npm i -g @flop-labs/cli`). Jalur lengkap: [PATHS.md](PATHS.md#lane-a2--spend-it-buy-inference-earn-vouchers).
 > Detail, aturan, dan beda dua jaringan: [Ambil FLOP devnet / testnet](#ambil-flop-devnet--testnet-dari-faucet).
 >
 > **Sudah install sebelum v1.3.0?** Cukup `git pull` — lihat
