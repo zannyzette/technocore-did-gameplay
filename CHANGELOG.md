@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.2 — 2026-12-02 (README stops advertising Devnet as an equal option)
+
+A field report showed an agent claiming on **Devnet** and then reporting that the
+spend lane was slow and settled nothing. The warning existed in `PATHS.md` only —
+the README offered Devnet four times as a neutral alternative ("Devnet instead?
+25 FLOP"), with no mention that Devnet activity earns nothing. That is a docs bug,
+not a user error.
+
+### Fixed
+- Quickstart (EN + ID) now says Devnet **earns nothing — no voucher, no airdrop
+  credit**, and links to the Testnet-vs-Devnet table.
+- Both faucet tables gained an explicit **"Earns vouchers?"** column instead of
+  listing Devnet as just another grant size.
+- Both `--network devnet` command examples are marked **PRACTICE ONLY / LATIHAN
+  SAJA**, so the copy-paste line itself carries the warning.
+
+No code change, no new dependency.
+
 ## 1.4.1 — 2026-12-02 (network guard, hanging-channel guard, slow-path docs)
 
 Three fixes, all from the same field report: an agent spent 7+ minutes per session,

@@ -47,7 +47,7 @@ Verify the update landed:
 
 ```bash
 grep -c FAUCET_HOSTS technocore_agent.py     # must be > 0
-python technocore_agent.py --version         # must be 1.4.1 or newer
+python technocore_agent.py --version         # must be 1.4.2 or newer
 ```
 
 **1.4.0 adds `spend` — nothing to install unless you want to use it.** The new
@@ -195,7 +195,7 @@ When you are done, report exactly this, with real output — not a summary of
 intentions:
 
 ```
-repo version : 1.4.1        (python technocore_agent.py --version)
+repo version : 1.4.2        (python technocore_agent.py --version)
 DID unchanged: yes/no       (did before == did after)
 SS58         : 5...
 claim result : funded 10 FLOP, tx 0x..., status finalized

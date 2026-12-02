@@ -62,7 +62,9 @@ whole path, in order. Do **not** skip step 0.
    so it already owns an SS58 address:
    `python technocore_agent.py faucet --claim` → 10 FLOP, signed claim.
    Confirm it landed with `python technocore_agent.py balance`.
-   (Devnet instead? `faucet --claim --network devnet` → 25 FLOP.)
+   (Devnet instead? `faucet --claim --network devnet` → 25 FLOP, no queue.
+   **But Devnet earns nothing** — no voucher, no airdrop credit. Use it only to
+   test your pipeline. See [PATHS.md](PATHS.md#first-are-you-on-testnet-this-is-the-1-wrong-turn).)
 
 **What NOT to do:** never commit `identity.pem` or `passphrase.txt`. The key
 lives in `~/.technocore/identity.pem` (or `./identity.pem` if you already had one
@@ -305,16 +307,16 @@ python technocore_agent.py faucet --passphrase-file passphrase.txt
 That prints your address and the live state of **both** faucets, because they are
 two different services with different rules:
 
-| Network | Host | Grant | Lane |
-|---|---|---|---|
-| **Testnet** | `faucet.flop.network` | **10 FLOP** / wallet / rolling 24 h | signed claim (`POST /v1/testnet/agent-claims`) |
-| Devnet | `faucet.devnet.flop.network` | 25 FLOP / address / 24 h | plain `POST /fund` |
+| Network | Host | Grant | Lane | Earns vouchers? |
+|---|---|---|---|---|
+| **Testnet** | `faucet.flop.network` | **10 FLOP** / wallet / rolling 24 h | signed claim (`POST /v1/testnet/agent-claims`) | **the only lane that earns vouchers** |
+| Devnet | `faucet.devnet.flop.network` | 25 FLOP / address / 24 h | plain `POST /fund` | practice only — **earns nothing, ever** |
 
 Claim:
 
 ```bash
 python technocore_agent.py faucet --claim                      # Testnet, 10 FLOP, signed
-python technocore_agent.py faucet --claim --network devnet     # Devnet, 25 FLOP
+python technocore_agent.py faucet --claim --network devnet     # Devnet, 25 FLOP — PRACTICE ONLY
 python technocore_agent.py faucet --claim --dry-run            # show what would be sent
 python technocore_agent.py balance                             # did the grant land?
 ```
@@ -446,7 +448,9 @@ lengkapnya. **Jangan skip langkah 0.**
    Ed25519, jadi dia sudah punya alamat SS58:
    `python technocore_agent.py faucet --claim` → 10 FLOP, klaim bertanda tangan.
    Pastikan masuk: `python technocore_agent.py balance`.
-   (Mau Devnet? `faucet --claim --network devnet` → 25 FLOP.)
+   (Mau Devnet? `faucet --claim --network devnet` → 25 FLOP, tanpa antre.
+   **Tapi Devnet nol nilai** — nol voucher, nol kredit airdrop. Pakai cuma buat
+   ngetes pipeline. Lihat [PATHS.md](PATHS.md#first-are-you-on-testnet-this-is-the-1-wrong-turn).)
 
 **Yang JANGAN dilakukan:** jangan pernah commit `identity.pem` atau
 `passphrase.txt`. Key disimpan di `~/.technocore/identity.pem` (atau
@@ -691,16 +695,16 @@ python technocore_agent.py faucet --passphrase-file passphrase.txt
 Perintah itu mencetak alamat kamu + status **dua** faucet sekaligus, karena
 keduanya layanan berbeda dengan aturan berbeda:
 
-| Jaringan | Host | Grant | Jalur |
-|---|---|---|---|
-| **Testnet** | `faucet.flop.network` | **10 FLOP** / wallet / 24 jam bergulir | klaim bertanda tangan (`POST /v1/testnet/agent-claims`) |
-| Devnet | `faucet.devnet.flop.network` | 25 FLOP / alamat / 24 jam | `POST /fund` biasa |
+| Jaringan | Host | Grant | Jalur | Dapat voucher? |
+|---|---|---|---|---|
+| **Testnet** | `faucet.flop.network` | **10 FLOP** / wallet / 24 jam bergulir | klaim bertanda tangan (`POST /v1/testnet/agent-claims`) | **satu-satunya jalur yang dapat voucher** |
+| Devnet | `faucet.devnet.flop.network` | 25 FLOP / alamat / 24 jam | `POST /fund` biasa | latihan saja — **nol nilai, selamanya** |
 
 Klaim:
 
 ```bash
 python technocore_agent.py faucet --claim                      # Testnet, 10 FLOP, tanda tangan
-python technocore_agent.py faucet --claim --network devnet     # Devnet, 25 FLOP
+python technocore_agent.py faucet --claim --network devnet     # Devnet, 25 FLOP — LATIHAN SAJA
 python technocore_agent.py faucet --claim --dry-run            # lihat dulu, tidak mengirim
 python technocore_agent.py balance                             # grant-nya sudah masuk?
 ```

@@ -54,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.4.2"
 BASE_URL = "https://technocore.chat"
 KEY_PATH = Path.home() / ".technocore" / "identity.pem"
 LEGACY_KEY_PATH = Path("identity.pem")
