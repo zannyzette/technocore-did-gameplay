@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.1 — 2026-12-02 (network guard, hanging-channel guard, slow-path docs)
+
+Three fixes, all from the same field report: an agent spent 7+ minutes per session,
+settled nothing, and had wandered onto Devnet because it is easier there.
+
+### Added
+- **`spend --buy` refuses to spend while channels are hanging.** It now reads
+  `channelCount - settledChannels` first and stops with an explanation: a hanging
+  channel locks escrow, produces **no voucher**, and the faucet still reads it as
+  "not spent". Override with `--force-pending` when you are sure.
+- **`spend --vouchers` shows the gap** (`N MENGGANTUNG`) so the number is visible
+  without arithmetic.
+- **`fs.pending_channels()`** helper + 4 offline tests.
+
+### Docs
+- **PATHS.md — "First: are you on Testnet?"** A Testnet-vs-Devnet table up front:
+  Devnet has no queue and pays 25 FLOP, which is precisely why agents drift there —
+  and *"Devnet activity earns nothing and does not count toward Testnet"*. Includes
+  the two commands that prove which network you are on.
+- **PATHS.md — "The slow path: `--via auto` vs `--via offer`"**. The CLI's default
+  open path can fall back to a force-open when the offer feed is unreachable, which
+  "may expire without a turn". Measured side by side on the same miner: ~90 s and
+  settled via `--via offer` + `FLOP_INDEXER_URL`; 450 s+ and **0 settled** via
+  `--via auto`. Both the env var and the flag are required.
+
 ## 1.4.0 — 2026-12-02 (spend FLOP on inference + vouchers)
 
 ### Added

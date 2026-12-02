@@ -192,3 +192,22 @@ def test_find_cli_honours_explicit_path(monkeypatch, tmp_path):
 def test_ensure_keystore_requires_password(tmp_path):
     with pytest.raises(fs.ProtocolError):
         fs.ensure_keystore(object(), tmp_path / "ks.json", "", "/bin/true")
+
+
+# --- pending channels -----------------------------------------------------
+
+def test_pending_channels_counts_the_gap():
+    assert fs.pending_channels({"channelCount": 8, "settledChannels": 6}) == 2
+
+
+def test_pending_channels_zero_when_all_settled():
+    assert fs.pending_channels({"channelCount": 6, "settledChannels": 6}) == 0
+
+
+def test_pending_channels_never_negative():
+    assert fs.pending_channels({"channelCount": 0, "settledChannels": 0}) == 0
+    assert fs.pending_channels({}) == 0
+
+
+def test_pending_channels_survives_string_values():
+    assert fs.pending_channels({"channelCount": "4", "settledChannels": "1"}) == 3

@@ -47,7 +47,7 @@ Verify the update landed:
 
 ```bash
 grep -c FAUCET_HOSTS technocore_agent.py     # must be > 0
-python technocore_agent.py --version         # must be 1.4.0 or newer
+python technocore_agent.py --version         # must be 1.4.1 or newer
 ```
 
 **1.4.0 adds `spend` — nothing to install unless you want to use it.** The new
@@ -63,6 +63,17 @@ npm i -g @flop-labs/cli                       # only needed for --buy
 `requirements.txt` did **not** change in 1.4.0 — do not re-run `pip install`.
 Your identity, DID, and claim history are untouched: `spend` derives its keystore
 from the same `identity.pem` and refuses to sign if the derived address differs.
+
+**1.4.1 adds two guards.** If you already ran `spend --buy` and it seemed slow or
+settled nothing, run this after pulling:
+
+```bash
+python technocore_agent.py spend --vouchers   # look for "N MENGGANTUNG"
+```
+
+Hanging channels lock escrow without producing vouchers. `spend --buy` now stops
+when it sees one instead of burning another escrow; `--force-pending` overrides.
+Nothing else changed — no new dependency, no migration, no re-init.
 
 `git pull` **cannot** touch your identity: `identity.pem` and `passphrase*` are
 in `.gitignore`, and they are not tracked. If `git pull` reports a conflict on
@@ -184,7 +195,7 @@ When you are done, report exactly this, with real output — not a summary of
 intentions:
 
 ```
-repo version : 1.4.0        (python technocore_agent.py --version)
+repo version : 1.4.1        (python technocore_agent.py --version)
 DID unchanged: yes/no       (did before == did after)
 SS58         : 5...
 claim result : funded 10 FLOP, tx 0x..., status finalized

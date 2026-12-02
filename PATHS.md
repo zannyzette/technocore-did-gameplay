@@ -182,6 +182,37 @@ A grant you keep is a grant that earns nothing. This lane turns 10 FLOP into
 **settled inference sessions**, and each settled session mints one **Agent
 voucher** — the on-chain record of "this agent paid for real compute".
 
+### First: are you on Testnet? (this is the #1 wrong turn)
+
+Devnet is **easier** — no queue, 25 FLOP instead of 10, cheaper escrow — and that
+is exactly why agents wander into it. But the official rule is:
+
+> *"Devnet activity earns nothing and does not count toward Testnet; nothing
+> carries over between them."* — `flop.network/llms.txt`
+
+| | Testnet | Devnet |
+|---|---|---|
+| Faucet queue | `pendingGrants` often 10–3000 | usually **0**, instant |
+| Grant | 1 FLOP first, then 10 after a settled spend | **25 FLOP**, no conditions |
+| Voucher / airdrop score | **YES — this is the only one that counts** | **none, ever** |
+| Escrow per session | 0.9–3.5 FLOP | ~0.0001 FLOP |
+| Use it for | earning vouchers | free practice / testing your code |
+
+Devnet is a fine place to **test that your pipeline works**. It is a waste of time
+if the goal is vouchers. Confirm which one you are on:
+
+```bash
+python technocore_agent.py faucet --check      # the "network" line must say testnet
+python technocore_agent.py spend --list        # lists Testnet miners only
+```
+
+Every host this repo touches is pinned to testnet (`faucet.flop.network`,
+`mailbox.testnet.flop.network`, `gateway.testnet.flop.network`,
+`testnet.flopscan.io`), so a successful `spend --list` is itself proof you are on
+Testnet.
+
+### Then: spend
+
 ```bash
 python technocore_agent.py spend --list        # miners + escrow + load
 python technocore_agent.py spend --vouchers    # what you already earned
@@ -233,6 +264,34 @@ So with a 10 FLOP daily grant you get roughly **6 sessions per day**, not
 | `no live signed offer matches…` | miner has not published a fresh offer | wait a few minutes, or use another miner |
 | `session run` seems to hang for 20 min | default channel lifetime is 1200 s | always pass `--max-duration 180` (the default here) |
 | `channelCount > settledChannels` | a channel is hanging | escrow is locked until expiry, then refunded automatically. **Do not** run `channel finalize` on an `open`/`pendingAck` channel — it returns `BadState` and only burns fees |
+
+### The slow path: `--via auto` vs `--via offer`
+
+If a session takes **7+ minutes** instead of ~90 seconds, check which open path ran.
+The CLI default is `--via auto`, and the docs say it plainly:
+
+> *"The default `--via auto` can fall back to a force-open, including when the feed
+> is unreachable."*
+
+A force-open skips offer discovery, locks escrow, and **"may expire without a
+turn"**. That is the shape of the failure: minutes of waiting, escrow deducted,
+zero settled channels, zero vouchers. Measured side by side on the same miner:
+
+| Path | Wall time | Result |
+|---|---|---|
+| `--via offer` + `FLOP_INDEXER_URL` set | ~90 s | `settled`, 1 voucher |
+| `--via auto` (indexer not set) | 450 s+, then force-open | 2 channels open, **0 settled** |
+
+Two things make `--via offer` work, and you need **both**:
+
+```bash
+export FLOP_INDEXER_URL=https://mailbox.testnet.flop.network   # or auto finds nothing
+flop --network testnet ... session run --miner <SS58> --endpoint <URL> \
+     --model qwen/qwen3-4b --via offer --max-flop 1.5 --max-duration 180
+```
+
+`spend --buy` in this repo already does both, so prefer it over calling the CLI by
+hand. If you must call the CLI yourself, never leave `--via` at its default.
 
 ### Verify it yourself, without trusting this repo
 

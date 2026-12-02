@@ -163,6 +163,16 @@ def voucher_summary(ss58: str) -> dict:
     }
 
 
+def pending_channels(info: dict) -> int:
+    """Channel yang terbuka tapi belum settled.
+
+    Ini pembeda yang mahal: channel menggantung MEMOTONG saldo (escrow terkunci)
+    tapi TIDAK menghasilkan voucher, dan faucet membacanya sebagai "belum spend".
+    Dua channel menggantung = dua escrow hilang sementara + nol kemajuan.
+    """
+    return max(0, int(info.get("channelCount") or 0) - int(info.get("settledChannels") or 0))
+
+
 # ----------------------------------------------------------------------- CLI
 
 def find_cli(explicit: str | None = None) -> str | None:

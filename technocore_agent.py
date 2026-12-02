@@ -54,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 BASE_URL = "https://technocore.chat"
 KEY_PATH = Path.home() / ".technocore" / "identity.pem"
 LEGACY_KEY_PATH = Path("identity.pem")
@@ -1167,6 +1167,8 @@ def main(argv=None) -> int:
     spend.add_argument("--password-env", default="FLOP_KPASS",
                        help="nama env var berisi passphrase keystore")
     spend.add_argument("--cli", default=None, help="path binary flop (default: cari di PATH)")
+    spend.add_argument("--force-pending", action="store_true",
+                       help="tetap belanja walau ada channel menggantung (default: berhenti)")
     spend.add_argument("--json", action="store_true", help="machine-readable output")
     spend.add_argument("--key", type=Path, default=None)
     spend.add_argument("--passphrase-file", type=Path,
@@ -1456,7 +1458,9 @@ def main(argv=None) -> int:
                 else:
                     print(f"spent    {info['spentFlop']:.4f} FLOP")
                     print(f"channel  {info['channelCount']} dibuka · "
-                          f"{info['settledChannels']} settled")
+                          f"{info['settledChannels']} settled"
+                          + (f" · {fs.pending_channels(info)} MENGGANTUNG"
+                             if fs.pending_channels(info) else ""))
                     print(f"voucher  {info['voucherMints']} mint · "
                           f"{info['voucherUnits']:.4f} unit · "
                           f"source {', '.join(info['voucherSources']) or '-'}")
@@ -1542,6 +1546,26 @@ def main(argv=None) -> int:
                       f"(escrow {escrow:g} + fee). Klaim dulu: faucet --claim",
                       file=sys.stderr)
                 return 1
+
+            # Channel menggantung memotong escrow TAPI tidak menghasilkan voucher,
+            # dan faucet membacanya sebagai "belum spend". Belanja di atas posisi
+            # menggantung = uang hilang tanpa kemajuan. Jadi cek dulu.
+            try:
+                info = fs.voucher_summary(address)
+                pend = fs.pending_channels(info)
+                if pend:
+                    print(f"PERINGATAN: {pend} channel terbuka belum settled "
+                          f"({info['channelCount']} dibuka · "
+                          f"{info['settledChannels']} settled).", file=sys.stderr)
+                    print("  Escrow channel itu masih terkunci dan TIDAK menghasilkan "
+                          "voucher.", file=sys.stderr)
+                    print("  Tunggu expiry (refund otomatis) sebelum belanja lagi, atau "
+                          "lanjut dengan --force-pending kalau kamu yakin.",
+                          file=sys.stderr)
+                    if not args.force_pending:
+                        return 1
+            except NetworkError:
+                pass  # explorer tidak terbaca: jangan blokir, cukup lewati cek ini
 
             password = os.environ.get(args.password_env, "")
             keystore = args.keystore or (Path.home() / ".flop/keystore.json")
