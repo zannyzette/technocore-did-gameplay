@@ -153,6 +153,12 @@ async function main() {
 
   if (statusOnly) { console.log('\n(--status: tidak mengirim klaim)'); return; }
 
+  // Antrean penuh = jangan burst. Terukur 3 Des 2026: 4 percobaan dalam 4 detik
+  // memicu Cloudflare 1015 dengan Retry-After 3592s (blokir ~1 jam).
+  // Karena itu default = SATU tembakan per jalan; ulangi manual 10-15 menit lagi.
+  const MAX_TRIES = Math.max(1, Number(process.env.FLOP_TRIES || 1));
+  const GAP_MS = Number(process.env.FLOP_GAP_SEC || 600) * 1000;
+
   // --- claim
   const nonce = Date.now();
   const msg = Buffer.from(`flop-faucet-agent/v1|${GENESIS}|${address}|${nonce}`);
@@ -160,7 +166,7 @@ async function main() {
   const body = { address, nonce, signature };
   console.log(`\n7. KLAIM         : nonce=${nonce} (diulang sama persis kalau 503)`);
 
-  for (let attempt = 1; attempt <= MAX_BUSY_TRIES; attempt++) {
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
     const r = await req(`${FAUCET}/v1/testnet/agent-claims`, body, 40_000);
     const reason = String(r.json.reason || r.json.error || `http_${r.status}`);
     if (r.json.success || r.json.txHash || r.json.amount) {
@@ -169,12 +175,20 @@ async function main() {
       return;
     }
     if (r.status === 429) {
-      console.log(`   STOP: Cloudflare 429 (Retry-After ${r.headers.get?.('retry-after') ?? '?'}s). Jangan diulang.`);
+      const ra = Number(r.headers.get?.('retry-after') || 0);
+      console.log(`   STOP: Cloudflare 1015 (Retry-After ${ra || '?'}s ≈ ${ra ? Math.round(ra / 60) : '?'} menit).`);
+      console.log('   IP ini diblokir sementara. Tiap percobaan tambahan memperpanjang. Jangan diulang.');
       process.exit(1);
     }
     if (r.status === 503 && /busy|queue/i.test(reason + JSON.stringify(r.json))) {
-      console.log(`   [${attempt}/${MAX_BUSY_TRIES}] 503 antrean penuh (belum sampai faucet) — ulang nonce sama dalam ${BUSY_GAP_MS / 1000}s`);
-      if (attempt < MAX_BUSY_TRIES) await sleep(BUSY_GAP_MS);
+      console.log(`   [${attempt}/${MAX_TRIES}] 503 antrean penuh (request belum sampai faucet).`);
+      if (attempt < MAX_TRIES) {
+        console.log(`   ulang dengan nonce SAMA dalam ${GAP_MS / 1000}s...`);
+        await sleep(GAP_MS);
+      } else {
+        console.log(`   Antrean global sedang penuh (pending ${f.pendingGrants}). JANGAN tembak lagi sekarang.`);
+        console.log('   Tunggu 10-15 menit lalu jalankan perintah yang sama. Cron harian sudah menangani ini.');
+      }
       continue;
     }
     console.log(`   DITOLAK: ${reason}`);
@@ -182,7 +196,7 @@ async function main() {
     else if (/spend/i.test(reason)) console.log('   -> belanja dulu (min 0,5 FLOP settled), baru klaim.');
     process.exit(1);
   }
-  console.log('   4x antrean penuh. Berhenti (jangan burst). Coba lagi nanti dengan nonce BARU.');
+  console.log('   Antrean masih penuh. Berhenti — jangan burst (429 = blokir 1 jam).');
   process.exit(1);
 }
 
