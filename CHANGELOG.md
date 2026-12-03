@@ -183,3 +183,24 @@ every audit PoC against the fixed code — see `VERIFY.md` in the fix package.
   `verify-revocation` (rotation statements signed by the old key).
 - `cryptography` pinned (`>=42.0,<51` + `requirements.lock`); tests +
   CI added; `SECURITY.md` added.
+
+## 1.5.0 — `flop-claim.mjs` (single-file, zero-dependency claimer)
+
+Baru: `flop-claim.mjs` — klaim faucet Testnet tanpa Python, tanpa CLI, tanpa `npm i`.
+Node >= 18 (fetch + crypto built-in), satu file, 188 baris.
+
+```bash
+node flop-claim.mjs ~/.technocore/identity.pem 'PASSPHRASE'
+node flop-claim.mjs ~/.technocore/identity.pem --status      # diagnosa saja
+```
+
+Yang dikodekan (semua terukur):
+- 1 IP = 1 klaim sukses / 24 jam (`ip_cooldown`)
+- refill 10 FLOP hanya setelah spend settled >= 0,5 FLOP (`rolloverRequiresSpend`)
+- `503 faucet_busy` = antrean penuh, request BELUM sampai faucet → ulangi **nonce sama**
+- `429` Cloudflare / penolakan lain → STOP, jangan retry
+- `chatStarterToken` (Turnstile) TIDAK diperlukan untuk klaim normal; itu field bonus
+- diagnostik pakai `testnet-reader.flop.network` kalau FLOPScan balas `Era-T reader unavailable`
+
+TTD ed25519 diverifikasi identik byte-per-byte dengan `cryptography` Python
+(`0xcbbfedf2…6b4909` untuk pesan uji) — jadi signature format `flop-faucet-agent/v1|<genesis>|<address>|<nonce>` tetap sah.
