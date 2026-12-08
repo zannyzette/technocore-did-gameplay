@@ -44,6 +44,7 @@ from technocore_agent import (
 # --------------------------------------------------------------- endpoint publik
 
 FLOPMESH_MINERS = "https://flopmesh.com/api/miners"
+GPUPARK_MINERS = "https://gpupark.xyz/api/miners"
 MAILBOX_OFFERS = "https://mailbox.testnet.flop.network/api/session-offers"
 GATEWAY_MODELS = "https://gateway.testnet.flop.network/v1/models"
 EXPLORER_API = "https://testnet.flopscan.io/api"
@@ -82,8 +83,17 @@ def discover_miners(ready_only: bool = True) -> list[dict]:
     Urutan: escrow termurah, lalu load (channel berjalan) paling sedikit, lalu
     latency. Miner dengan load tinggi hampir selalu menolak channel baru.
     """
-    data = _get_json(FLOPMESH_MINERS).get("data") or []
-    rows = [m for m in data if m.get("miner") and m.get("endpoint")]
+    seen: dict[str, dict] = {}
+    for feed in (GPUPARK_MINERS, FLOPMESH_MINERS):
+        try:
+            for m in (_get_json(feed).get("data") or []):
+                if m.get("miner") and m.get("endpoint") and m["miner"] not in seen:
+                    seen[m["miner"]] = m
+        except NetworkError:
+            continue
+    if not seen:
+        raise NetworkError("semua direktori miner publik gagal dihubungi")
+    rows = list(seen.values())
     if ready_only:
         rows = [m for m in rows if m.get("ready") and not m.get("gasPaused")]
     rows.sort(key=lambda m: (
@@ -109,10 +119,18 @@ def signed_offers(miner: str, model_hash: str | None = None,
     Kosong = miner belum menerbitkan offer baru. Itu bacaan sukses, bukan error —
     jangan dianggap miner mati.
     """
-    q = f"{MAILBOX_OFFERS}?limit={limit}&miner={miner}"
-    if model_hash:
-        q += f"&model={model_hash}"
-    return _get_json(q).get("data") or []
+    for base in (MAILBOX_OFFERS, "https://gpupark.xyz/api/session-offers?src=technocore_gameplay"):
+        sep = "&" if "?" in base else "?"
+        q = f"{base}{sep}limit={limit}&miner={miner}"
+        if model_hash:
+            q += f"&model={model_hash}"
+        try:
+            res = _get_json(q).get("data") or []
+            if res:
+                return res
+        except NetworkError:
+            continue
+    return []
 
 
 def best_offer(offers: list[dict]) -> dict | None:
@@ -233,7 +251,9 @@ def run_session(cli: str, keystore: Path, password: str, miner: str, endpoint: s
                 prompt: str) -> dict:
     """Bayar satu turn inference lewat CLI resmi (jalur `--via offer`)."""
     env = dict(os.environ)
-    env["FLOP_INDEXER_URL"] = "https://mailbox.testnet.flop.network"
+    env["FLOP_INDEXER_URL"] = (
+        "https://gpupark.xyz" if "gpupark.xyz" in endpoint else "https://mailbox.testnet.flop.network"
+    )
     env["FLOP_KPASS"] = password
     cmd = [
         cli, "--network", "testnet", "--offline",
