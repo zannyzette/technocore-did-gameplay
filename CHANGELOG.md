@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.5.0 — 2026-12-09 (claim honors Retry-After; spend stops picking dead miners; new `flop-recover.mjs`)
+
+Three field findings from a real 5-day stuck account (balance 0,96 FLOP, three
+`open` channels holding 8,31 FLOP, zero vouchers, faucet refusing with
+`agent_spend_missing`). Each one alone was enough to keep the account dead.
+
+### Fixed — claim slept longer than the faucet asked
+
+On `503 faucet_busy` the faucet sends `Retry-After: 21` (measured), meaning "a
+slot frees in about 21 seconds". Both `flop-claim.mjs` and the Python claimer
+slept a hardcoded **180 s** instead, so every slot that opened was missed and the
+account looked like it was losing a queue race for days.
+
+- `flop-claim.mjs` now parses `Retry-After` on 503 and waits that long plus
+  0,5–3 s jitter (kept above a 3 s floor). `429` still means STOP.
+
+### Fixed — `ready: true` is not "can serve"
+
+`flopmesh.com/api/miners` reports `ready: true` for miners that have
+`capacity_free_slots: 0` and `in_progress: 64`. The channel still **opens** —
+escrow (3,5 FLOP) is taken up front — then the miner never settles. The CLI hangs
+for 600 s and the escrow only returns via `computeChannel.timeout` after
+`maxDuration` (1200 s). Two occurrences parked 7 FLOP for 20 minutes and minted
+nothing.
+
+- `discover_miners()` now requires `capacity_free_slots > 0` and `waiting == 0`.
+  Measured after the filter: 35–41 of 42 miners pass and turns settle immediately.
+- `MINER_BLACKLIST` added. `5EeojAPL…` (`m48.flopmesh.com`) is the cheapest offer
+  (3,49 FLOP) so it always won the price sort, yet opened channels twice and
+  settled zero turns. Cheapest offer correlates with dead miner — blacklist, don't
+  retry.
+
+### Added — `flop-recover.mjs`
+
+`computeChannel.timeout` is **permissionless** and costs **0,014 FLOP** per
+channel (measured; the widely repeated "7,69 FLOP" is a state-deposit from a
+different extrinsic). Escrow on a channel that stayed `open` past `maxDuration`
+is fully refunded — non-delivery is a dispute condition.
+
+```bash
+node flop-recover.mjs --status --agent <ss58>      # inspect only, zero tx
+node flop-recover.mjs --keystore ~/.flop/keystore.json   # timeout + refund
+FLOP_KPASS=... node flop-recover.mjs --selftest    # prove keystore opens, no tx
+```
+
+It checks `blockNow - openedAt > sla.maxDuration` before every call instead of
+firing blindly, so ineligible channels are skipped rather than reverting.
+
+Real result on the stuck account: 6 channels timed out, **8,31 + 7 FLOP of escrow
+returned**, balance 0,96 → 11,33 FLOP, vouchers 11 mints/21,93 → 14 mints/32,45
+units, `settledChannels` 11 → 14.
+
+### Note — vouchers cannot be bought
+
+There is no voucher marketplace on testnet (trading is not open). The only way a
+voucher is minted is a **settled** inference payment. "Buying vouchers" therefore
+means "spending FLOP on inference": one settled turn ≈ +2,0–3,5 units.
+
 ## 1.4.2 — 2026-12-02 (README stops advertising Devnet as an equal option)
 
 A field report showed an agent claiming on **Devnet** and then reporting that the

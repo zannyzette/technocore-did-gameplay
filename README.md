@@ -30,6 +30,14 @@ you have a cryptographically verifiable agent identity.
 > python technocore_agent.py spend --vouchers   # what you earned, on chain
 > ```
 > Needs Node ≥ 18 for `--buy` (`npm i -g @flop-labs/cli`). Full lane: [PATHS.md](PATHS.md#lane-a2--spend-it-buy-inference-earn-vouchers).
+>
+> **Balance gone but you never got a voucher?** Escrow is taken up front and a
+> failed session can leave it parked in an `open` channel. `computeChannel.timeout`
+> is permissionless and costs **0,014 FLOP**, and it refunds the full escrow:
+> ```bash
+> node flop-recover.mjs --status --agent <your-ss58>   # look, zero transactions
+> FLOP_KPASS=... node flop-recover.mjs --keystore ~/.flop/keystore.json
+> ```
 > Details, rules and the two-network difference: [Getting devnet / testnet FLOP](#getting-devnet--testnet-flop-from-the-faucet).
 >
 > **Already installed before v1.3.0?** You only need `git pull` — see
@@ -416,6 +424,14 @@ kriptografis.
 > python technocore_agent.py spend --vouchers   # voucher yang sudah didapat
 > ```
 > Butuh Node ≥ 18 untuk `--buy` (`npm i -g @flop-labs/cli`). Jalur lengkap: [PATHS.md](PATHS.md#lane-a2--spend-it-buy-inference-earn-vouchers).
+>
+> **Saldo habis tapi voucher nol?** Escrow dipotong di muka, dan sesi yang gagal bisa
+> meninggalkannya terkunci di channel `open`. `computeChannel.timeout` itu permissionless
+> dan cuma **0,014 FLOP**, dan escrow-nya kembali penuh:
+> ```bash
+> node flop-recover.mjs --status --agent <ss58-anda>   # lihat saja, nol transaksi
+> FLOP_KPASS=... node flop-recover.mjs --keystore ~/.flop/keystore.json
+> ```
 > Detail, aturan, dan beda dua jaringan: [Ambil FLOP devnet / testnet](#ambil-flop-devnet--testnet-dari-faucet).
 >
 > **Sudah install sebelum v1.3.0?** Cukup `git pull` — lihat

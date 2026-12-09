@@ -54,6 +54,14 @@ MIN_ESCROW_FLOOR = 0.05          # di bawah ini jelas bukan escrow nyata
 DEFAULT_MAX_DURATION = 180       # detik; kecil = gagal cepat, bukan hang 20 menit
 CLI_TIMEOUT = 900
 
+# Miner yang TERBUKTI membuka channel lalu tidak pernah settle (terukur 9 Des 2026).
+# `m48.flopmesh.com` paling murah (3,49 FLOP) sehingga selalu terpilih pertama oleh
+# sorting harga, tapi 2x membuka channel dan nol turn settled -> escrow nyangkut
+# sampai timeout 20 menit. Pola umum: harga termurah berkorelasi dengan miner mati.
+MINER_BLACKLIST = {
+    "5eeojaplt8ckftq66ebeuuuwtw7mdt9hflszx1kc6ac9tgtp",
+}
+
 
 # ------------------------------------------------------------------- helper HTTP
 
@@ -81,11 +89,24 @@ def discover_miners(ready_only: bool = True) -> list[dict]:
 
     Urutan: escrow termurah, lalu load (channel berjalan) paling sedikit, lalu
     latency. Miner dengan load tinggi hampir selalu menolak channel baru.
+
+    ⛔ `ready: true` TIDAK berarti bisa melayani. Terukur 9 Des 2026: miner dengan
+    `capacity_free_slots: 0` dan `in_progress: 64` tetap `ready: true`; channel
+    DIBUKA (escrow 3,5 FLOP terpotong di muka) lalu miner tidak pernah settle —
+    CLI timeout 600 s dan escrow baru balik setelah `maxDuration` 1200 s. Dua
+    kejadian = 7 FLOP menganggur 20 menit dan nol voucher.
+
+    Jadi gerbang sebenarnya adalah `capacity_free_slots > 0` dan `waiting == 0`.
+    Setelah filter ini terukur 41 dari 42 miner lolos dan turn langsung settle.
     """
     data = _get_json(FLOPMESH_MINERS).get("data") or []
     rows = [m for m in data if m.get("miner") and m.get("endpoint")]
     if ready_only:
         rows = [m for m in rows if m.get("ready") and not m.get("gasPaused")]
+    # Miner yang terbukti membuka channel tanpa pernah settle. Karena harganya
+    # paling murah, dia selalu menang sorting — jadi harus dibuang eksplisit.
+    rows = [m for m in rows if m["miner"].lower() not in MINER_BLACKLIST]
+    rows = [m for m in rows if _has_capacity(m)]
     rows.sort(key=lambda m: (
         float(m.get("minEscrowFlop") or 1e9),
         int(m.get("in_progress") or 0),
@@ -94,12 +115,25 @@ def discover_miners(ready_only: bool = True) -> list[dict]:
     return rows
 
 
+def _has_capacity(m: dict) -> bool:
+    """True kalau miner benar-benar bisa melayani turn sekarang."""
+    try:
+        if int(m.get("capacity_free_slots") or 0) <= 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return int(m.get("waiting") or 0) == 0
+
+
 def pick_miner(rows: list[dict]) -> dict | None:
-    """Miner pertama yang load-nya rendah. Load >= 3 biasanya sudah penuh."""
+    """Miner pertama yang benar-benar punya slot kosong."""
     for m in rows:
-        if int(m.get("in_progress") or 0) <= 2:
+        if _has_capacity(m) and int(m.get("in_progress") or 0) <= 2:
             return m
-    return rows[0] if rows else None
+    for m in rows:
+        if _has_capacity(m):
+            return m
+    return None
 
 
 def signed_offers(miner: str, model_hash: str | None = None,

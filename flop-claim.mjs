@@ -183,8 +183,14 @@ async function main() {
     if (r.status === 503 && /busy|queue/i.test(reason + JSON.stringify(r.json))) {
       console.log(`   [${attempt}/${MAX_TRIES}] 503 antrean penuh (request belum sampai faucet).`);
       if (attempt < MAX_TRIES) {
-        console.log(`   ulang dengan nonce SAMA dalam ${GAP_MS / 1000}s...`);
-        await sleep(GAP_MS);
+        // ⛔ JANGAN pakai GAP buta. Server mengirim `Retry-After` (terukur 21 detik
+        // pada 8 Des 2026) yang artinya "slot akan kosong segitu lagi". Tidur lebih
+        // lama dari itu = kalah terus sambil terlihat seperti antrean rebutan.
+        const ra = Number(r.headers.get?.('retry-after') || 0);
+        const waitMs = ra > 0 ? Math.max(3000, ra * 1000 + 500 + Math.random() * 2500) : GAP_MS;
+        console.log(`   ulang dengan nonce SAMA dalam ${(waitMs / 1000).toFixed(1)}s` +
+          (ra > 0 ? ` (Retry-After ${ra}s)` : '') + '...');
+        await sleep(waitMs);
       } else {
         console.log(`   Antrean global sedang penuh (pending ${f.pendingGrants}). JANGAN tembak lagi sekarang.`);
         console.log('   Tunggu 10-15 menit lalu jalankan perintah yang sama. Cron harian sudah menangani ini.');
